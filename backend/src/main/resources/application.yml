@@ -1,0 +1,22 @@
+spring:
+  application:
+    name: claimflow-api
+  datasource:
+    url: jdbc:postgresql://localhost:5432/claimflow
+    username: ${DB_USERNAME:claimflow}
+    password: ${DB_PASSWORD:claimflow}
+  jpa:
+    hibernate:
+      ddl-auto: validate      # Flyway owns the schema; Hibernate only checks it matches
+    open-in-view: false
+  flyway:
+    enabled: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: always    # fine locally; we'll lock this down for prod
