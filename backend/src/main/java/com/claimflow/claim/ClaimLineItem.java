@@ -2,7 +2,6 @@ package com.claimflow.claim;
 
 import com.claimflow.category.ExpenseCategory;
 import jakarta.persistence.*;
-import jdk.jfr.Category;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -23,21 +22,22 @@ public class ClaimLineItem {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    // package-private setter: only Claim.addItem/removeItem should call it
     @Setter(AccessLevel.PACKAGE)
-    @ManyToOne(fetch = FetchType.LAZY, optional=false)
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "claim_id")
     private Claim claim;
 
     @Setter
-    @ManyToOne(fetch =FetchType.LAZY, optional=false)
-    @JoinColumn(name="category_id")
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "category_id")
     private ExpenseCategory category;
 
     @Setter
     private LocalDate expenseDate;
 
     @Setter
-    @Column(precision = 12, scale =2)
+    @Column(precision = 12, scale = 2)
     private BigDecimal amount;
 
     @Setter
@@ -47,7 +47,8 @@ public class ClaimLineItem {
     @Column(updatable = false)
     private Instant createdAt;
 
-    public ClaimLineItem(ExpenseCategory category, LocalDate expenseDate, BigDecimal amount, String description) {
+    public ClaimLineItem(ExpenseCategory category, LocalDate expenseDate,
+                         BigDecimal amount, String description) {
         this.category = category;
         this.expenseDate = expenseDate;
         this.amount = amount;
