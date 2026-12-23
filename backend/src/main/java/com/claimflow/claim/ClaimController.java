@@ -4,6 +4,7 @@ import com.claimflow.claim.dto.ClaimDetailResponse;
 import com.claimflow.claim.dto.ClaimSummaryResponse;
 import com.claimflow.claim.dto.CreateClaimRequest;
 import com.claimflow.common.web.PageResponse;
+import com.claimflow.claim.dto.UpdateClaimRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Pageable;
@@ -46,6 +47,10 @@ public class ClaimController {
         return claimService.getMine(userId, id);
     }
 
+    @PutMapping("/{id}")
+    public ClaimDetailResponse update(@RequestHeader(USER_HEADER) Long userId, @PathVariable Long id, @Valid @RequestBody UpdateClaimRequest request){
+        return claimService.update(userId,id,request);
+    }
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void deleteMine(@RequestHeader(USER_HEADER) Long userId, @PathVariable Long id) {

@@ -74,6 +74,10 @@ public class Claim {
         item.setClaim(null);
     }
 
+    public void replaceItems(List<ClaimLineItem> newItems) {
+        new ArrayList<>(items).forEach(this::removeItem);
+        newItems.forEach(this::addItem);
+    }
     // read-only view so callers can't bypass addItem/removeItem
     public List<ClaimLineItem> getItems() {
         return Collections.unmodifiableList(items);
