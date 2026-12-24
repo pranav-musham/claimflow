@@ -9,15 +9,22 @@ spring:
     hibernate:
       ddl-auto: validate      # Flyway owns the schema; Hibernate only checks it matches
     open-in-view: false
-  flyway:
-    enabled: true
     properties:
       hibernate:
         format_sql: true
+  flyway:
+    enabled: true
+
+claimflow:
+  jwt:
+    # dev default only; production MUST set the JWT_SECRET environment variable
+    secret: ${JWT_SECRET:dev-only-secret-change-me-it-must-be-32-bytes-or-more}
+    ttl: PT1H
 
 logging:
   level:
     org.hibernate.SQL: debug
+
 management:
   endpoints:
     web:
