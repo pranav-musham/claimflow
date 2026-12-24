@@ -9,5 +9,4 @@ public class ClaimflowApiApplication {
 	public static void main(String[] args) {
 		SpringApplication.run(ClaimflowApiApplication.class, args);
 	}
-
 }

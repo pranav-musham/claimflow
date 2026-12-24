@@ -7,7 +7,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 @Entity
-@Table(name="expense_categories")
+@Table(name = "expense_categories")
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class ExpenseCategory {
@@ -20,9 +20,9 @@ public class ExpenseCategory {
     private String name;
 
     @Setter
-    private boolean active =true;
+    private boolean active = true;
 
-    public ExpenseCategory(String name){
-        this.name=name;
+    public ExpenseCategory(String name) {
+        this.name = name;
     }
 }

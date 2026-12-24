@@ -19,7 +19,6 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 
 @SpringBootTest
-// each test runs in a transaction that is ROLLED BACK at the end: no junk left in your DB
 @Transactional
 class ClaimRepositoryTest {
 
@@ -35,7 +34,6 @@ class ClaimRepositoryTest {
     void setUp() {
         employee = userRepository.save(
                 new User("pranav@test.com", "not-a-real-hash", "Pranav", Role.EMPLOYEE));
-        // from the V2 seed migration
         category = categoryRepository.findByActiveTrueOrderByNameAsc().get(0);
     }
 
@@ -48,7 +46,6 @@ class ClaimRepositoryTest {
                 new BigDecimal("45.25"), "Lunch"));
         claimRepository.save(claim);
 
-        // push SQL to the DB, then wipe Hibernate's in-memory cache so the reload really hits Postgres
         em.flush();
         em.clear();
 
@@ -56,7 +53,6 @@ class ClaimRepositoryTest {
 
         assertThat(loaded.getItems()).hasSize(2);
         assertThat(loaded.getStatus()).isEqualTo(ClaimStatus.DRAFT);
-        // compare BigDecimal by value, not equals()
         assertThat(loaded.getTotal()).isEqualByComparingTo("165.75");
         assertThat(loaded.getVersion()).isZero();
     }

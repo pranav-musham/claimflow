@@ -5,13 +5,13 @@ import jakarta.persistence.*;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
-import lombok.Setter;
 import org.hibernate.annotations.CreationTimestamp;
 
 import java.time.Instant;
 
+// audit rows are write-once: no setters at all
 @Entity
-@Table(name="claim_status_history")
+@Table(name = "claim_status_history")
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class ClaimStatusHistory {
@@ -20,8 +20,8 @@ public class ClaimStatusHistory {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @ManyToOne(fetch=FetchType.LAZY, optional = false)
-    @JoinColumn(name="claim_id")
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "claim_id")
     private Claim claim;
 
     @Enumerated(EnumType.STRING)
@@ -31,7 +31,7 @@ public class ClaimStatusHistory {
     private ClaimStatus toStatus;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name="changed_by")
+    @JoinColumn(name = "changed_by")
     private User changedBy;
 
     private String comment;
@@ -40,12 +40,12 @@ public class ClaimStatusHistory {
     @Column(updatable = false)
     private Instant changedAt;
 
-    public ClaimStatusHistory(Claim claim, ClaimStatus fromStatus, ClaimStatus toStatus, User changedBy, String comment) {
+    public ClaimStatusHistory(Claim claim, ClaimStatus fromStatus, ClaimStatus toStatus,
+                              User changedBy, String comment) {
         this.claim = claim;
         this.fromStatus = fromStatus;
         this.toStatus = toStatus;
         this.changedBy = changedBy;
         this.comment = comment;
     }
-
 }
