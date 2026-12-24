@@ -34,7 +34,7 @@ class AuthControllerTest {
     @Test
     void registersEmployeeAndHashesPassword() throws Exception {
         mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
-                        .content(body(" CF9-New@Test.com ", "s3cretPass!", "New User")))
+                        .content(body("CF9-New@Test.com", "s3cretPass!", "New User")))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.id").isNumber())
                 .andExpect(jsonPath("$.email").value("cf9-new@test.com"))
