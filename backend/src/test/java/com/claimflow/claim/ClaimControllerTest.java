@@ -2,6 +2,7 @@ package com.claimflow.claim;
 
 import com.claimflow.category.ExpenseCategory;
 import com.claimflow.category.ExpenseCategoryRepository;
+import com.claimflow.security.TokenService;
 import com.claimflow.user.Role;
 import com.claimflow.user.User;
 import com.claimflow.user.UserRepository;
@@ -25,19 +26,19 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 // Full app + real Postgres, HTTP simulated in memory (no real port).
 // @Transactional: every test rolls back, so the dev database stays clean.
-// MockMvc runs on the test's thread, so the rollback covers the API's writes too.
 @SpringBootTest
 @AutoConfigureMockMvc
 @Transactional
 class ClaimControllerTest {
 
-    private static final String USER = "X-User-Id";
+    private static final String AUTH = "Authorization";
 
     @Autowired MockMvc mvc;
     @Autowired UserRepository userRepository;
     @Autowired ExpenseCategoryRepository categoryRepository;
     @Autowired ClaimRepository claimRepository;
     @Autowired EntityManager em;
+    @Autowired TokenService tokenService;
 
     User alice;
     User bob;
@@ -51,6 +52,11 @@ class ClaimControllerTest {
     }
 
     // ---------- helpers ----------
+
+    // a real signed token from the real TokenService: tests the whole auth path
+    private String bearer(User user) {
+        return "Bearer " + tokenService.issue(user).accessToken();
+    }
 
     // create a draft directly through the repository (faster and clearer than a POST)
     private Claim draftFor(User owner, String amount) {
@@ -87,6 +93,39 @@ class ClaimControllerTest {
     // ---------- tests ----------
 
     @Nested
+    class Security {
+
+        @Test
+        void noTokenReturns401() throws Exception {
+            mvc.perform(get("/api/claims"))
+                    .andExpect(status().isUnauthorized());
+        }
+
+        @Test
+        void garbageTokenReturns401() throws Exception {
+            mvc.perform(get("/api/claims").header(AUTH, "Bearer not.a.jwt"))
+                    .andExpect(status().isUnauthorized());
+        }
+
+        @Test
+        void tamperedTokenReturns401() throws Exception {
+            String token = bearer(alice);
+            // change the last character of the signature
+            String tampered = token.substring(0, token.length() - 1)
+                    + (token.endsWith("A") ? "B" : "A");
+            mvc.perform(get("/api/claims").header(AUTH, tampered))
+                    .andExpect(status().isUnauthorized());
+        }
+
+        @Test
+        void oldUserIdHeaderIsIgnored() throws Exception {
+            // the CF-5 shortcut must not work anymore
+            mvc.perform(get("/api/claims").header("X-User-Id", alice.getId()))
+                    .andExpect(status().isUnauthorized());
+        }
+    }
+
+    @Nested
     class Create {
 
         @Test
@@ -95,7 +134,7 @@ class ClaimControllerTest {
                     {"title": "Client visit Chicago", "items": [%s, %s]}
                     """.formatted(itemJson("45.50"), itemJson("18.25"));
 
-            mvc.perform(post("/api/claims").header(USER, alice.getId())
+            mvc.perform(post("/api/claims").header(AUTH, bearer(alice))
                             .contentType(MediaType.APPLICATION_JSON).content(body))
                     .andExpect(status().isCreated())
                     .andExpect(header().string("Location", startsWith("/api/claims/")))
@@ -111,7 +150,7 @@ class ClaimControllerTest {
                     {"title": "", "items": [{"categoryId": %d, "expenseDate": "2030-01-01", "amount": -5}]}
                     """.formatted(category.getId());
 
-            mvc.perform(post("/api/claims").header(USER, alice.getId())
+            mvc.perform(post("/api/claims").header(AUTH, bearer(alice))
                             .contentType(MediaType.APPLICATION_JSON).content(body))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.errors.title").exists())
@@ -124,17 +163,23 @@ class ClaimControllerTest {
             String body = """
                     {"title": "x", "items": [{"categoryId": 999999, "expenseDate": "2026-12-10", "amount": 10}]}
                     """;
-            mvc.perform(post("/api/claims").header(USER, alice.getId())
+            mvc.perform(post("/api/claims").header(AUTH, bearer(alice))
                             .contentType(MediaType.APPLICATION_JSON).content(body))
                     .andExpect(status().isBadRequest());
         }
 
         @Test
-        void unknownUserReturns404() throws Exception {
+        void tokenForDeletedUserReturns404() throws Exception {
+            // a valid, signed token whose user no longer exists
+            User ghost = userRepository.save(new User("cf11-ghost@test.com", "x", "Ghost", Role.EMPLOYEE));
+            String token = bearer(ghost);
+            userRepository.delete(ghost);
+            em.flush();
+
             String body = """
                     {"title": "x", "items": [%s]}
                     """.formatted(itemJson("10.00"));
-            mvc.perform(post("/api/claims").header(USER, 999999)
+            mvc.perform(post("/api/claims").header(AUTH, token)
                             .contentType(MediaType.APPLICATION_JSON).content(body))
                     .andExpect(status().isNotFound());
         }
@@ -144,18 +189,12 @@ class ClaimControllerTest {
     class Read {
 
         @Test
-        void missingHeaderReturns400() throws Exception {
-            mvc.perform(get("/api/claims"))
-                    .andExpect(status().isBadRequest());
-        }
-
-        @Test
         void listShowsOnlyMyClaimsWithTotals() throws Exception {
             draftFor(alice, "40.00");
             draftFor(bob, "99.00");
 
             mvc.perform(get("/api/claims").param("page", "0").param("size", "10")
-                            .header(USER, alice.getId()))
+                            .header(AUTH, bearer(alice)))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.totalElements").value(1))
                     .andExpect(jsonPath("$.content[0].total").value(40.00));
@@ -164,7 +203,7 @@ class ClaimControllerTest {
         @Test
         void ownerCanReadDetail() throws Exception {
             Claim claim = draftFor(alice, "40.00");
-            mvc.perform(get("/api/claims/{id}", claim.getId()).header(USER, alice.getId()))
+            mvc.perform(get("/api/claims/{id}", claim.getId()).header(AUTH, bearer(alice)))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.items[0].categoryName").value(category.getName()));
         }
@@ -172,7 +211,7 @@ class ClaimControllerTest {
         @Test
         void someoneElsesClaimReturns404Not403() throws Exception {
             Claim claim = draftFor(alice, "40.00");
-            mvc.perform(get("/api/claims/{id}", claim.getId()).header(USER, bob.getId()))
+            mvc.perform(get("/api/claims/{id}", claim.getId()).header(AUTH, bearer(bob)))
                     .andExpect(status().isNotFound());
         }
     }
@@ -184,7 +223,7 @@ class ClaimControllerTest {
         void replacesItemsAndBumpsVersion() throws Exception {
             Claim claim = draftFor(alice, "40.00");
 
-            mvc.perform(put("/api/claims/{id}", claim.getId()).header(USER, alice.getId())
+            mvc.perform(put("/api/claims/{id}", claim.getId()).header(AUTH, bearer(alice))
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(updateJson("Corrected", "52.00", 0)))
                     .andExpect(status().isOk())
@@ -199,7 +238,7 @@ class ClaimControllerTest {
         void changingOnlyItemsStillBumpsVersion() throws Exception {
             Claim claim = draftFor(alice, "40.00");   // title "Client visit"
 
-            mvc.perform(put("/api/claims/{id}", claim.getId()).header(USER, alice.getId())
+            mvc.perform(put("/api/claims/{id}", claim.getId()).header(AUTH, bearer(alice))
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(updateJson("Client visit", "41.00", 0)))
                     .andExpect(status().isOk())
@@ -211,12 +250,12 @@ class ClaimControllerTest {
             Claim claim = draftFor(alice, "40.00");
             String body = updateJson("First edit", "50.00", 0);
 
-            mvc.perform(put("/api/claims/{id}", claim.getId()).header(USER, alice.getId())
+            mvc.perform(put("/api/claims/{id}", claim.getId()).header(AUTH, bearer(alice))
                             .contentType(MediaType.APPLICATION_JSON).content(body))
                     .andExpect(status().isOk());
 
             // same request again: the client still thinks the version is 0
-            mvc.perform(put("/api/claims/{id}", claim.getId()).header(USER, alice.getId())
+            mvc.perform(put("/api/claims/{id}", claim.getId()).header(AUTH, bearer(alice))
                             .contentType(MediaType.APPLICATION_JSON).content(body))
                     .andExpect(status().isConflict());
         }
@@ -224,7 +263,7 @@ class ClaimControllerTest {
         @Test
         void someoneElsesClaimReturns404() throws Exception {
             Claim claim = draftFor(alice, "40.00");
-            mvc.perform(put("/api/claims/{id}", claim.getId()).header(USER, bob.getId())
+            mvc.perform(put("/api/claims/{id}", claim.getId()).header(AUTH, bearer(bob))
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(updateJson("Hack", "1.00", 0)))
                     .andExpect(status().isNotFound());
@@ -235,7 +274,7 @@ class ClaimControllerTest {
             Claim claim = draftFor(alice, "40.00");
             forceStatus(claim.getId(), ClaimStatus.SUBMITTED);
 
-            mvc.perform(put("/api/claims/{id}", claim.getId()).header(USER, alice.getId())
+            mvc.perform(put("/api/claims/{id}", claim.getId()).header(AUTH, bearer(alice))
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(updateJson("Too late", "1.00", 0)))
                     .andExpect(status().isConflict());
@@ -248,7 +287,7 @@ class ClaimControllerTest {
                     {"title": "No version", "items": [%s]}
                     """.formatted(itemJson("10.00"));
 
-            mvc.perform(put("/api/claims/{id}", claim.getId()).header(USER, alice.getId())
+            mvc.perform(put("/api/claims/{id}", claim.getId()).header(AUTH, bearer(alice))
                             .contentType(MediaType.APPLICATION_JSON).content(body))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.errors.version").exists());
@@ -262,16 +301,16 @@ class ClaimControllerTest {
         void ownerDeletesDraftThenItIsGone() throws Exception {
             Claim claim = draftFor(alice, "40.00");
 
-            mvc.perform(delete("/api/claims/{id}", claim.getId()).header(USER, alice.getId()))
+            mvc.perform(delete("/api/claims/{id}", claim.getId()).header(AUTH, bearer(alice)))
                     .andExpect(status().isNoContent());
-            mvc.perform(get("/api/claims/{id}", claim.getId()).header(USER, alice.getId()))
+            mvc.perform(get("/api/claims/{id}", claim.getId()).header(AUTH, bearer(alice)))
                     .andExpect(status().isNotFound());
         }
 
         @Test
         void someoneElsesClaimReturns404() throws Exception {
             Claim claim = draftFor(alice, "40.00");
-            mvc.perform(delete("/api/claims/{id}", claim.getId()).header(USER, bob.getId()))
+            mvc.perform(delete("/api/claims/{id}", claim.getId()).header(AUTH, bearer(bob)))
                     .andExpect(status().isNotFound());
         }
 
@@ -280,7 +319,7 @@ class ClaimControllerTest {
             Claim claim = draftFor(alice, "40.00");
             forceStatus(claim.getId(), ClaimStatus.SUBMITTED);
 
-            mvc.perform(delete("/api/claims/{id}", claim.getId()).header(USER, alice.getId()))
+            mvc.perform(delete("/api/claims/{id}", claim.getId()).header(AUTH, bearer(alice)))
                     .andExpect(status().isConflict());
         }
     }
