@@ -23,8 +23,8 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/auth/**").permitAll()
                         .requestMatchers("/actuator/health").permitAll()
-                        // role check: ROLE_MANAGER comes from the token's "role" claim
                         .requestMatchers("/api/approvals/**").hasRole("MANAGER")
+                        .requestMatchers("/api/finance/**").hasRole("ADMIN")
                         // deny by default: anything not listed above needs a valid token
                         .anyRequest().authenticated())
                 // Spring's built-in bearer-token filter: reads "Authorization: Bearer ...",
