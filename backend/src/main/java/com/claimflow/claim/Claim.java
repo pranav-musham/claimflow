@@ -1,5 +1,6 @@
 package com.claimflow.claim;
 
+import com.claimflow.common.exception.ConflictException;
 import com.claimflow.user.User;
 import jakarta.persistence.*;
 import lombok.AccessLevel;
@@ -88,5 +89,19 @@ public class Claim {
         return items.stream()
                 .map(ClaimLineItem::getAmount)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
+    // The ONLY way to change status (there's no setter, on purpose).
+    // Returns the audit row; the caller saves it in the same transaction.
+    public ClaimStatusHistory changeStatus(ClaimStatus next, User actor, String comment) {
+        if (!status.canMoveTo(next)) {
+            throw new ConflictException("Cannot move claim from " + status + " to " + next);
+        }
+        ClaimStatusHistory entry = new ClaimStatusHistory(this, status, next, actor, comment);
+        if (next == ClaimStatus.SUBMITTED) {
+            submittedAt = Instant.now();
+        }
+        status = next;
+        return entry;
     }
 }

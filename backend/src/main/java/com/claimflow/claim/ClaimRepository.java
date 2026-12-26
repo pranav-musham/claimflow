@@ -1,5 +1,6 @@
 package com.claimflow.claim;
 
+import com.claimflow.approval.ApprovalItemResponse;
 import com.claimflow.claim.dto.ClaimSummaryResponse;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -38,4 +39,20 @@ public interface ClaimRepository extends JpaRepository<Claim, Long> {
             countQuery = "select count(c) from Claim c where c.employee.id = :employeeId")
     Page<ClaimSummaryResponse> findSummariesByEmployeeId(@Param("employeeId") Long employeeId,
                                                          Pageable pageable);
+
+    // CF-13 manager's queue: SUBMITTED claims of direct reports, total computed by the database
+    @Query(value = """
+            select new com.claimflow.approval.ApprovalItemResponse(
+                c.id, e.id, e.fullName, c.title, sum(i.amount), c.submittedAt)
+            from Claim c join c.employee e left join c.items i
+            where e.manager.id = :managerId and c.status = :status
+            group by c.id, e.id, e.fullName, c.title, c.submittedAt
+            """,
+            countQuery = """
+            select count(c) from Claim c
+            where c.employee.manager.id = :managerId and c.status = :status
+            """)
+    Page<ApprovalItemResponse> findApprovalQueue(@Param("managerId") Long managerId,
+                                                 @Param("status") ClaimStatus status,
+                                                 Pageable pageable);
 }

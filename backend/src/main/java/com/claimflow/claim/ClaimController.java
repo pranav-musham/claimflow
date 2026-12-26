@@ -1,9 +1,6 @@
 package com.claimflow.claim;
 
-import com.claimflow.claim.dto.ClaimDetailResponse;
-import com.claimflow.claim.dto.ClaimSummaryResponse;
-import com.claimflow.claim.dto.CreateClaimRequest;
-import com.claimflow.claim.dto.UpdateClaimRequest;
+import com.claimflow.claim.dto.*;
 import com.claimflow.common.web.PageResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -17,6 +14,7 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
 
 import java.net.URI;
+import java.util.List;
 
 @RestController
 @RequestMapping("/api/claims")
@@ -61,5 +59,22 @@ public class ClaimController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void deleteMine(@AuthenticationPrincipal Jwt jwt, @PathVariable Long id) {
         claimService.deleteMine(userId(jwt), id);
+    }
+
+    // actions as sub-resources: clearer than PATCH {"status": "SUBMITTED"},
+    // because each action has its own rules, permissions and side effects
+    @PostMapping("/{id}/submit")
+    public ClaimDetailResponse submit(@AuthenticationPrincipal Jwt jwt, @PathVariable Long id) {
+        return claimService.submit(userId(jwt), id);
+    }
+
+    @PostMapping("/{id}/reopen")
+    public ClaimDetailResponse reopen(@AuthenticationPrincipal Jwt jwt, @PathVariable Long id) {
+        return claimService.reopen(userId(jwt), id);
+    }
+
+    @GetMapping("/{id}/history")
+    public List<StatusHistoryResponse> history(@AuthenticationPrincipal Jwt jwt, @PathVariable Long id) {
+        return claimService.history(userId(jwt), id);
     }
 }

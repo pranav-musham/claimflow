@@ -2,11 +2,7 @@ package com.claimflow.claim;
 
 import com.claimflow.category.ExpenseCategory;
 import com.claimflow.category.ExpenseCategoryRepository;
-import com.claimflow.claim.dto.ClaimDetailResponse;
-import com.claimflow.claim.dto.ClaimSummaryResponse;
-import com.claimflow.claim.dto.CreateClaimRequest;
-import com.claimflow.claim.dto.LineItemRequest;
-import com.claimflow.claim.dto.UpdateClaimRequest;
+import com.claimflow.claim.dto.*;
 import com.claimflow.common.exception.BadRequestException;
 import com.claimflow.common.exception.ConflictException;
 import com.claimflow.common.exception.NotFoundException;
@@ -125,5 +121,33 @@ public class ClaimService {
             throw new BadRequestException("Unknown or inactive category ids: " + missing);
         }
         return found;
+    }
+
+    @Transactional
+    public ClaimDetailResponse submit(Long userId, Long claimId) {
+        Claim claim = findOwnedClaim(userId, claimId);                         // 404 if not yours
+        // business rule: someone must be able to approve it, or it would sit in limbo forever
+        if (claim.getEmployee().getManager() == null) {
+            throw new ConflictException("You have no manager assigned to approve this claim");
+        }
+        historyRepository.save(claim.changeStatus(ClaimStatus.SUBMITTED, claim.getEmployee(), null));
+        claimRepository.flush();                                               // new version in the response
+        return ClaimDetailResponse.from(claim);
+    }
+
+    @Transactional
+    public ClaimDetailResponse reopen(Long userId, Long claimId) {
+        Claim claim = findOwnedClaim(userId, claimId);
+        historyRepository.save(claim.changeStatus(ClaimStatus.DRAFT, claim.getEmployee(),
+                "Reopened for corrections"));
+        claimRepository.flush();
+        return ClaimDetailResponse.from(claim);
+    }
+
+    public List<StatusHistoryResponse> history(Long userId, Long claimId) {
+        findOwnedClaim(userId, claimId);                                       // 404 if not yours
+        return historyRepository.findTimeline(claimId).stream()
+                .map(StatusHistoryResponse::from)
+                .toList();
     }
 }
