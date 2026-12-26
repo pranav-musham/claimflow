@@ -13,3 +13,4 @@ frontend/dist/
 # Secrets - never commit these
 .env
 *.env.local
+backend/test.log
