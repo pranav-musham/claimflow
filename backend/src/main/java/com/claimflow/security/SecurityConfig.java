@@ -25,6 +25,7 @@ public class SecurityConfig {
                         .requestMatchers("/actuator/health").permitAll()
                         .requestMatchers("/api/approvals/**").hasRole("MANAGER")
                         .requestMatchers("/api/finance/**").hasRole("ADMIN")
+                        .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         // deny by default: anything not listed above needs a valid token
                         .anyRequest().authenticated())
                 // Spring's built-in bearer-token filter: reads "Authorization: Bearer ...",
